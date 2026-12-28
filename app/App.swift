@@ -4,12 +4,45 @@
 // command `routermode`). The app never holds the router password: a switch runs `routermode set phone|sim --yes`.
 import AppKit
 
-let VERSION = 2
+let VERSION = 3
 let APP_NAME = "Router Mode (Mantra)"
 
 let home = FileManager.default.homeDirectoryForCurrentUser.path
 let stateFile = home + "/Library/Application Support/router-mode/state.json"
 let routermode = home + "/Developer/ROUTER_MODE/bin/routermode"
+
+/// The menu-bar words: the kit orange at rest (Marko, 26.12.2026), red when something needs him.
+enum BarWords {
+    static let rest = NSColor(srgbRed: 0xe9 / 255.0, green: 0x85 / 255.0, blue: 0x3b / 255.0, alpha: 1)
+    static let warn = NSColor(srgbRed: 1, green: 0x45 / 255.0, blue: 0x3a / 255.0, alpha: 1)
+
+    static func title(_ words: String, warning: Bool) -> NSAttributedString {
+        NSAttributedString(string: words, attributes: [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: warning ? warn : rest])
+    }
+
+    /// For tests/bar_colour_test.py: draws the words into a bitmap and returns the colour of the most solid pixel.
+    static func drawnColour(warning: Bool) -> String {
+        let t = title("PHONE · 120 MB", warning: warning)
+        let w = Int(t.size().width.rounded(.up)) * 4, h = Int(t.size().height.rounded(.up)) * 4
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+                                         bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB),
+              let ctx = NSGraphicsContext(bitmapImageRep: rep) else { return "no bitmap" }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        ctx.cgContext.scaleBy(x: 4, y: 4)
+        t.draw(at: .zero)
+        NSGraphicsContext.restoreGraphicsState()
+        var best: NSColor?
+        for x in 0..<w { for y in 0..<h {
+            if let c = rep.colorAt(x: x, y: y), c.alphaComponent > (best?.alphaComponent ?? 0.5) { best = c }
+        } }
+        guard let c = best else { return "nothing drawn" }
+        return String(format: "#%02x%02x%02x", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+    }
+}
 
 struct State {
     var ok = false, via = "", mode = "", simToday = 0.0, phoneHome = false, tethering = false
@@ -98,9 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func setTitle(_ t: String, warning: Bool) {
         guard let b = item.button else { return }
-        b.attributedTitle = NSAttributedString(string: t, attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
-            .foregroundColor: warning ? NSColor.systemOrange : NSColor.labelColor])
+        b.attributedTitle = BarWords.title(t, warning: warning)
         b.setAccessibilityValue(t)
     }
 
